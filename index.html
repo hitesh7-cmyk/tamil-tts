@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;background:#f3f5f9;margin:0;padding:24px}
+  .card{max-width:640px;margin:auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 10px #0002}
+  h2{margin-top:0;color:#1a3c6e}
+  label{font-weight:600;font-size:14px;display:block;margin:14px 0 6px}
+  textarea{width:100%;box-sizing:border-box;font-size:18px;padding:10px;border:1px solid #bbb;border-radius:8px;min-height:90px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  select,input[type=number]{padding:7px;border:1px solid #bbb;border-radius:6px}
+  button{border:0;border-radius:8px;padding:11px 20px;font-size:15px;cursor:pointer;color:#fff}
+  #hear{background:#2e7d32}#dl{background:#1565c0}#conv{background:#6a1b9a}
+  button:disabled{opacity:.5;cursor:wait}
+  #status{margin-top:14px;font-size:14px;color:#555;min-height:20px}
+  .err{color:#c62828!important}
+  audio{width:100%;margin-top:14px;display:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>Tamil Announcement – Text to Speech</h2>
+
+  <label>Text (English ya Tamil – dono chalega)</label>
+  <textarea id="txt" placeholder="e.g. Kinathukadavu Check Post  /  கிணத்துக்கடவு செக் போஸ்ட்"></textarea>
+
+  <div class="row" style="margin-top:10px">
+    <button id="conv" onclick="convert()">English → Tamil</button>
+    <label style="margin:0;font-weight:400"><input type="checkbox" id="prefix" checked> "அடுத்த நிறுத்தம்," jodein</label>
+  </div>
+
+  <div class="row" style="margin-top:12px">
+    <span>Voice:</span>
+    <select id="voice"><option value="female">Female</option><option value="male">Male</option></select>
+    <span>Speed:</span>
+    <input type="number" id="rate" value="0.95" min="0.5" max="1.5" step="0.05" style="width:70px">
+  </div>
+
+  <div class="row" style="margin-top:18px">
+    <button id="hear" onclick="run('hear')">▶ Hear</button>
+    <button id="dl" onclick="run('download')">⬇ Download MP3</button>
+  </div>
+
+  <div id="status"></div>
+  <audio id="player" controls></audio>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+function status(m, err){ const s=$('status'); s.textContent=m; s.className=err?'err':''; }
+function busy(b){ ['hear','dl','conv'].forEach(i=>$(i).disabled=b); }
+const hasLatin = t => /[A-Za-z]/.test(t);
+
+function callServer(fn, ...args){
+  return fetch('/api/'+fn, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(args)})
+    .then(async r => { const j = await r.json(); if(!r.ok) throw new Error(j.error||'Server error'); return j.result; });
+}
+
+async function convert(){
+  busy(true); status('Tamil mein convert ho raha hai...');
+  try { $('txt').value = await callServer('toTamil', $('txt').value); status('Convert ho gaya. Zarurat ho to edit karein.'); }
+  catch(e){ status(e.message,true); }
+  busy(false);
+}
+
+async function run(mode){
+  let text = $('txt').value.trim();
+  if(!text){ status('Pehle text likhein.', true); return; }
+  busy(true);
+  try{
+    if(hasLatin(text)){ status('Tamil mein convert ho raha hai...'); text = await callServer('toTamil', text); $('txt').value = text; }
+    const spoken = ($('prefix').checked ? 'அடுத்த நிறுத்தம், ' : '') + text;
+    status('Audio ban raha hai...');
+    const b64 = await callServer('synthesize', spoken, $('voice').value, $('rate').value);
+    const bytes = Uint8Array.from(atob(b64), c=>c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], {type:'audio/mpeg'}));
+    if(mode==='hear'){
+      const p=$('player'); p.src=url; p.style.display='block'; p.play(); status('Playing...');
+    } else {
+      const a=document.createElement('a'); a.href=url;
+      a.download=(text.replace(/[\/:*?"<>|\n]/g,'').trim().slice(0,40)||'announcement')+'.mp3';
+      a.click(); status('Download ho gaya.');
+    }
+  }catch(e){ status(e.message,true); }
+  busy(false);
+}
+</script>
+</body>
+</html>
