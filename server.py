@@ -1,5 +1,5 @@
 """Tamil TTS web app (no billing, no API key). Run: python server.py  -> http://<this-pc-ip>:8080"""
-import asyncio, base64, json, os, urllib.parse, urllib.request
+import asyncio, base64, hmac, json, os, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import edge_tts
@@ -7,6 +7,7 @@ import edge_tts
 HERE = os.path.dirname(os.path.abspath(__file__))
 VOICES = {"female": "ta-IN-PallaviNeural", "male": "ta-IN-ValluvarNeural"}
 MAX_CHARS = 500
+ACCESS_CODE = os.environ.get("ACCESS_CODE", "")  # empty = no password (local use)
 
 def _translit_word(w):
     if not any(c.isascii() and c.isalpha() for c in w):
@@ -49,6 +50,9 @@ class H(BaseHTTPRequestHandler):
         with open(os.path.join(HERE, "index.html"), "rb") as f: self._send(200, f.read(), "text/html")
     def do_POST(self):
         fn = self.path.removeprefix("/api/")
+        given = self.headers.get("X-Access-Code", "")
+        if ACCESS_CODE and not hmac.compare_digest(given.encode(), ACCESS_CODE.encode()):
+            return self._send(401, json.dumps({"error": "Access code galat hai ya khali hai"}).encode())
         try:
             args = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             self._send(200, json.dumps({"result": API[fn](*args)}).encode())
