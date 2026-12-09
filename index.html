@@ -22,15 +22,12 @@
 <div class="card">
   <h2>Tamil Announcement – Text to Speech</h2>
 
-  <label>Access code</label>
-  <input type="password" id="code" placeholder="Access code daalein" style="padding:8px;border:1px solid #bbb;border-radius:6px;width:220px">
-
-  <label>Text (English ya Tamil – dono chalega)</label>
+  <label>Text (English or Tamil)</label>
   <textarea id="txt" placeholder="e.g. Kinathukadavu Check Post  /  கிணத்துக்கடவு செக் போஸ்ட்"></textarea>
 
   <div class="row" style="margin-top:10px">
     <button id="conv" onclick="convert()">English → Tamil</button>
-    <label style="margin:0;font-weight:400"><input type="checkbox" id="prefix" checked> "அடுத்த நிறுத்தம்," jodein</label>
+    <label style="margin:0;font-weight:400"><input type="checkbox" id="prefix" checked> Add "அடுத்த நிறுத்தம்," (Next stop) before the text</label>
   </div>
 
   <div class="row" style="margin-top:12px">
@@ -51,32 +48,30 @@
 
 <script>
 const $ = id => document.getElementById(id);
-$('code').value = localStorage.getItem('acode')||'';
-$('code').addEventListener('input', e => localStorage.setItem('acode', e.target.value));
 function status(m, err){ const s=$('status'); s.textContent=m; s.className=err?'err':''; }
 function busy(b){ ['hear','dl','conv'].forEach(i=>$(i).disabled=b); }
 const hasLatin = t => /[A-Za-z]/.test(t);
 
 function callServer(fn, ...args){
-  return fetch('/api/'+fn, {method:'POST', headers:{'Content-Type':'application/json','X-Access-Code':($('code').value||'').trim()}, body:JSON.stringify(args)})
+  return fetch('/api/'+fn, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(args)})
     .then(async r => { const j = await r.json(); if(!r.ok) throw new Error(j.error||'Server error'); return j.result; });
 }
 
 async function convert(){
-  busy(true); status('Tamil mein convert ho raha hai...');
-  try { $('txt').value = await callServer('toTamil', $('txt').value); status('Convert ho gaya. Zarurat ho to edit karein.'); }
+  busy(true); status('Converting to Tamil...');
+  try { $('txt').value = await callServer('toTamil', $('txt').value); status('Converted. You can edit the Tamil text if needed.'); }
   catch(e){ status(e.message,true); }
   busy(false);
 }
 
 async function run(mode){
   let text = $('txt').value.trim();
-  if(!text){ status('Pehle text likhein.', true); return; }
+  if(!text){ status('Please enter some text first.', true); return; }
   busy(true);
   try{
-    if(hasLatin(text)){ status('Tamil mein convert ho raha hai...'); text = await callServer('toTamil', text); $('txt').value = text; }
+    if(hasLatin(text)){ status('Converting to Tamil...'); text = await callServer('toTamil', text); $('txt').value = text; }
     const spoken = ($('prefix').checked ? 'அடுத்த நிறுத்தம், ' : '') + text;
-    status('Audio ban raha hai...');
+    status('Generating audio...');
     const b64 = await callServer('synthesize', spoken, $('voice').value, $('rate').value);
     const bytes = Uint8Array.from(atob(b64), c=>c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], {type:'audio/mpeg'}));
@@ -85,7 +80,7 @@ async function run(mode){
     } else {
       const a=document.createElement('a'); a.href=url;
       a.download=(text.replace(/[\/:*?"<>|\n]/g,'').trim().slice(0,40)||'announcement')+'.mp3';
-      a.click(); status('Download ho gaya.');
+      a.click(); status('Download started.');
     }
   }catch(e){ status(e.message,true); }
   busy(false);
